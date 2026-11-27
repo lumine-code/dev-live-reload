@@ -33,7 +33,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@lumine-code/fs-plus": "github:lumine-code/fs-plus#d9b86ac6fda3421659d3585b3a21df76014d41a9"
+    "@lumine-code/fs-plus": "github:lumine-code/fs-plus#ebaa521e871a04e07c82a1a5c746f83c4e325cef"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
