@@ -1,6 +1,5 @@
 const path = require("path");
-const nodeFs = require("fs");
-const fs = require("@lumine-code/fs-plus");
+const fs = require("node:fs");
 const { Disposable } = require("lumine");
 
 const UIWatcher = require("../lib/ui-watcher");
@@ -106,8 +105,8 @@ describe("UIWatcher", () => {
     // Saving a stylesheet writes a temporary file next to it and renames it
     // away, so the scan can list an entry that no longer exists by the time it
     // is looked at. Nothing may be stat'ed for the entry to be discarded.
-    const readdirSync = nodeFs.readdirSync;
-    spyOn(nodeFs, "readdirSync").and.callFake((directoryPath, options) => {
+    const readdirSync = fs.readdirSync;
+    spyOn(fs, "readdirSync").and.callFake((directoryPath, options) => {
       const entries = readdirSync(directoryPath, options);
       if (directoryPath === stylesPath && options?.withFileTypes) {
         entries.push({
@@ -127,7 +126,7 @@ describe("UIWatcher", () => {
     jasmine.useRealClock();
     const packagePath = path.join(__dirname, "fixtures", "package-with-styles-folder");
     const addedStylesheetPath = path.join(packagePath, "styles", "added.css");
-    fs.removeSync(addedStylesheetPath);
+    fs.rmSync(addedStylesheetPath, { force: true });
 
     try {
       await lumine.packages.activatePackage(packagePath);
@@ -152,7 +151,7 @@ describe("UIWatcher", () => {
       emitChange(addedStylesheet);
       await conditionPromise(() => pack.reloadStylesheets.calls.count() > 0);
     } finally {
-      fs.removeSync(addedStylesheetPath);
+      fs.rmSync(addedStylesheetPath, { force: true });
     }
   });
 
