@@ -27,27 +27,9 @@ describe("dev-live-reload retired package watcher", () => {
     earlierListener = lumine.packages.onDidActivatePackage((pack) => {
       if (pack.name === packageName) ui.destroy();
     });
-    t.mock.method(
-      lumine.themes,
-      "getBaseStylesheetFilePaths",
-      ((value) => () => {
-        return value;
-      })([]),
-    );
-    t.mock.method(
-      lumine.themes,
-      "getActiveThemes",
-      ((value) => () => {
-        return value;
-      })([]),
-    );
-    t.mock.method(
-      lumine.packages,
-      "getActivePackages",
-      ((value) => () => {
-        return value;
-      })([]),
-    );
+    t.mock.method(lumine.themes, "getBaseStylesheetFilePaths", globalThis.mockResult.value([]));
+    t.mock.method(lumine.themes, "getActiveThemes", globalThis.mockResult.value([]));
+    t.mock.method(lumine.packages, "getActivePackages", globalThis.mockResult.value([]));
     const UIWatcher = require("../../lib/ui-watcher");
     ui = new UIWatcher();
     lumine.themes.getBaseStylesheetFilePaths.mock.restore();
