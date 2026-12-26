@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
@@ -6,8 +8,7 @@ describe("dev-live-reload retired package watcher", () => {
   let ui, earlierListener, directory;
   const packageName = "dev-live-reload-owned-style-fixture";
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     await lumine.packages.activatePackage("dev-live-reload");
     directory = await fs.mkdtemp(path.join(os.tmpdir(), "dev-live-reload-retired-"));
     await fs.mkdir(path.join(directory, "styles"));
@@ -26,14 +27,32 @@ describe("dev-live-reload retired package watcher", () => {
     earlierListener = lumine.packages.onDidActivatePackage((pack) => {
       if (pack.name === packageName) ui.destroy();
     });
-    spyOn(lumine.themes, "getBaseStylesheetFilePaths").and.returnValue([]);
-    spyOn(lumine.themes, "getActiveThemes").and.returnValue([]);
-    spyOn(lumine.packages, "getActivePackages").and.returnValue([]);
-    const UIWatcher = require("../lib/ui-watcher");
+    t.mock.method(
+      lumine.themes,
+      "getBaseStylesheetFilePaths",
+      ((value) => () => {
+        return value;
+      })([]),
+    );
+    t.mock.method(
+      lumine.themes,
+      "getActiveThemes",
+      ((value) => () => {
+        return value;
+      })([]),
+    );
+    t.mock.method(
+      lumine.packages,
+      "getActivePackages",
+      ((value) => () => {
+        return value;
+      })([]),
+    );
+    const UIWatcher = require("../../lib/ui-watcher");
     ui = new UIWatcher();
-    jasmine.unspy(lumine.themes, "getBaseStylesheetFilePaths");
-    jasmine.unspy(lumine.themes, "getActiveThemes");
-    jasmine.unspy(lumine.packages, "getActivePackages");
+    lumine.themes.getBaseStylesheetFilePaths.mock.restore();
+    lumine.themes.getActiveThemes.mock.restore();
+    lumine.packages.getActivePackages.mock.restore();
   });
 
   afterEach(async () => {
@@ -58,22 +77,22 @@ describe("dev-live-reload retired package watcher", () => {
 
   it("does not create native file watchers from a copied activation callback after retirement", async () => {
     const pack = await lumine.packages.activatePackage(directory);
-    expect(pack.getStylesheetPaths().length).toBe(1);
-    expect(ui.destroyed).toBe(true);
-    expect(ui.watchers.length).toBe(0);
-    expect(ui.watchedPackages.size).toBe(0);
+    assert.equal(pack.getStylesheetPaths().length, 1);
+    assert.equal(ui.destroyed, true);
+    assert.ok(ui.watchers.length === 0);
+    assert.ok(ui.watchedPackages.size === 0);
   });
 
   it("keeps a current native package watcher and releases its handles on retirement", async () => {
     earlierListener.dispose();
     await lumine.packages.activatePackage(directory);
     const watcher = ui.watchedPackages.get(packageName);
-    expect(watcher.entities.length).toBe(2);
+    assert.equal(watcher.entities.length, 2);
     await Promise.all(watcher.entities.map((entity) => entity.watcher.ready));
-    expect(watcher.destroyed).toBe(false);
+    assert.equal(watcher.destroyed, false);
     ui.destroy();
-    expect(watcher.destroyed).toBe(true);
-    expect(ui.watchers.length).toBe(0);
-    expect(ui.watchedPackages.size).toBe(0);
+    assert.equal(watcher.destroyed, true);
+    assert.ok(ui.watchers.length === 0);
+    assert.ok(ui.watchedPackages.size === 0);
   });
 });

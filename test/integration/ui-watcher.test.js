@@ -1,8 +1,10 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 const fs = require("node:fs");
 const { Disposable } = require("lumine");
 
-const UIWatcher = require("../lib/ui-watcher");
+const UIWatcher = require("../../lib/ui-watcher");
 
 const wait = timeoutPromise;
 
@@ -20,7 +22,7 @@ describe("UIWatcher", () => {
     changes.get(entity.watcher)?.([{ action: "updated", path: entity.getPath() }]);
   };
 
-  beforeEach(() => {
+  beforeEach((testContext) => {
     changes = new Map();
     const watch = (filePath) => {
       const handle = {
@@ -43,11 +45,11 @@ describe("UIWatcher", () => {
       };
       return handle;
     };
-    spyOn(lumine.fileWatchClient, "watchFile").and.callFake(watch);
-    spyOn(lumine.fileWatchClient, "watchDirectory").and.callFake(watch);
+    testContext.mock.method(lumine.fileWatchClient, "watchFile", watch);
+    testContext.mock.method(lumine.fileWatchClient, "watchDirectory", watch);
   });
 
-  beforeEach(() => lumine.packages.packageDirPaths.push(path.join(__dirname, "fixtures")));
+  beforeEach(() => lumine.packages.packageDirPaths.push(path.join(__dirname, "../fixtures")));
 
   afterEach(() => uiWatcher && uiWatcher.destroy());
 
@@ -56,44 +58,49 @@ describe("UIWatcher", () => {
       uiWatcher = new UIWatcher();
     });
 
-    it("reloads all the base styles", async () => {
-      jasmine.useRealClock();
-      spyOn(lumine.themes, "reloadBaseStylesheets");
+    it("reloads all the base styles", async (testContext) => {
+      testContext.mock.method(lumine.themes, "reloadBaseStylesheets", () => {});
 
       const baseStylesheetPaths = lumine.themes.getBaseStylesheetFilePaths();
-      expect(uiWatcher.baseTheme.entities.map((entity) => entity.getPath())).toEqual(
+      assert.deepEqual(
+        uiWatcher.baseTheme.entities.map((entity) => entity.getPath()),
         baseStylesheetPaths,
       );
-      expect(baseStylesheetPaths.every((filePath) => path.extname(filePath) === ".css")).toBe(true);
+      assert.equal(
+        baseStylesheetPaths.every((filePath) => path.extname(filePath) === ".css"),
+        true,
+      );
 
       emitChange(uiWatcher.baseTheme.entities[0]);
       await conditionPromise(() => {
-        return lumine.themes.reloadBaseStylesheets.calls.count() > 0;
+        return lumine.themes.reloadBaseStylesheets.mock.callCount() > 0;
       });
     });
   });
 
   it("watches all the style sheets in the theme's styles folder", async () => {
-    const packagePath = path.join(__dirname, "fixtures", "package-with-styles-folder");
+    const packagePath = path.join(__dirname, "../fixtures", "package-with-styles-folder");
 
     await lumine.packages.activatePackage(packagePath);
     uiWatcher = new UIWatcher();
 
     const lastWatcher = uiWatcher.watchers[uiWatcher.watchers.length - 1];
 
-    expect(lastWatcher.entities.length).toBe(4);
-    expect(lastWatcher.entities[0].getPath()).toBe(path.join(packagePath, "styles"));
-    expect(lastWatcher.entities[1].getPath()).toBe(path.join(packagePath, "styles", "3.css"));
-    expect(lastWatcher.entities[2].getPath()).toBe(
+    assert.equal(lastWatcher.entities.length, 4);
+    assert.equal(lastWatcher.entities[0].getPath(), path.join(packagePath, "styles"));
+    assert.equal(lastWatcher.entities[1].getPath(), path.join(packagePath, "styles", "3.css"));
+    assert.equal(
+      lastWatcher.entities[2].getPath(),
       path.join(packagePath, "styles", "sub", "1.css"),
     );
-    expect(lastWatcher.entities[3].getPath()).toBe(
+    assert.equal(
+      lastWatcher.entities[3].getPath(),
       path.join(packagePath, "styles", "sub", "2.css"),
     );
   });
 
-  it("ignores a temporary file left in the styles folder by a stylesheet save", async () => {
-    const packagePath = path.join(__dirname, "fixtures", "package-with-styles-folder");
+  it("ignores a temporary file left in the styles folder by a stylesheet save", async (testContext) => {
+    const packagePath = path.join(__dirname, "../fixtures", "package-with-styles-folder");
     const stylesPath = path.join(packagePath, "styles");
     const temporaryPath = path.join(stylesPath, "3.css.tmp.4242.deadbeef");
 
@@ -106,7 +113,7 @@ describe("UIWatcher", () => {
     // away, so the scan can list an entry that no longer exists by the time it
     // is looked at. Nothing may be stat'ed for the entry to be discarded.
     const readdirSync = fs.readdirSync;
-    spyOn(fs, "readdirSync").and.callFake((directoryPath, options) => {
+    testContext.mock.method(fs, "readdirSync", (directoryPath, options) => {
       const entries = readdirSync(directoryPath, options);
       if (directoryPath === stylesPath && options?.withFileTypes) {
         entries.push({
@@ -118,13 +125,12 @@ describe("UIWatcher", () => {
       return entries;
     });
 
-    expect(() => watcher.syncStylesheetWatchers()).not.toThrow();
-    expect(watcher.entities.map((entity) => entity.getPath())).not.toContain(temporaryPath);
+    assert.doesNotThrow(() => watcher.syncStylesheetWatchers());
+    assert.ok(!watcher.entities.map((entity) => entity.getPath()).includes(temporaryPath));
   });
 
-  it("starts watching a stylesheet added after activation", async () => {
-    jasmine.useRealClock();
-    const packagePath = path.join(__dirname, "fixtures", "package-with-styles-folder");
+  it("starts watching a stylesheet added after activation", async (testContext) => {
+    const packagePath = path.join(__dirname, "../fixtures", "package-with-styles-folder");
     const addedStylesheetPath = path.join(packagePath, "styles", "added.css");
     fs.rmSync(addedStylesheetPath, { force: true });
 
@@ -134,7 +140,7 @@ describe("UIWatcher", () => {
 
       const pack = lumine.packages.getActivePackage("package-with-styles-folder");
       const watcher = uiWatcher.watchedPackages.get("package-with-styles-folder");
-      spyOn(pack, "reloadStylesheets");
+      testContext.mock.method(pack, "reloadStylesheets", () => {});
 
       fs.writeFileSync(addedStylesheetPath, ".added {}\n");
       emitChange(watcher.entities[0]);
@@ -142,51 +148,49 @@ describe("UIWatcher", () => {
       await conditionPromise(() =>
         watcher.entities.some((entity) => entity.getPath() === addedStylesheetPath),
       );
-      await conditionPromise(() => pack.reloadStylesheets.calls.count() > 0);
+      await conditionPromise(() => pack.reloadStylesheets.mock.callCount() > 0);
 
-      pack.reloadStylesheets.calls.reset();
+      pack.reloadStylesheets.mock.resetCalls();
       const addedStylesheet = watcher.entities.find(
         (entity) => entity.getPath() === addedStylesheetPath,
       );
       emitChange(addedStylesheet);
-      await conditionPromise(() => pack.reloadStylesheets.calls.count() > 0);
+      await conditionPromise(() => pack.reloadStylesheets.mock.callCount() > 0);
     } finally {
       fs.rmSync(addedStylesheetPath, { force: true });
     }
   });
 
-  describe("when a package stylesheet file changes", async () => {
+  describe("when a package stylesheet file changes", () => {
     beforeEach(async () => {
       await lumine.packages.activatePackage(
-        path.join(__dirname, "fixtures", "package-with-styles-manifest"),
+        path.join(__dirname, "../fixtures", "package-with-styles-manifest"),
       );
       uiWatcher = new UIWatcher();
     });
 
-    it("reloads all package styles", async () => {
-      jasmine.useRealClock();
+    it("reloads all package styles", async (testContext) => {
       const pack = lumine.packages.getActivePackages()[0];
-      spyOn(pack, "reloadStylesheets");
+      testContext.mock.method(pack, "reloadStylesheets", () => {});
 
       emitChange(uiWatcher.watchers[uiWatcher.watchers.length - 1].entities[1]);
-      await conditionPromise(() => pack.reloadStylesheets.calls.count() > 0);
+      await conditionPromise(() => pack.reloadStylesheets.mock.callCount() > 0);
 
-      expect(pack.reloadStylesheets).toHaveBeenCalled();
+      assert.ok(pack.reloadStylesheets.mock.callCount() > 0);
     });
 
-    it("coalesces rapid filesystem events into one reload", async () => {
-      jasmine.useRealClock();
+    it("coalesces rapid filesystem events into one reload", async (testContext) => {
       const pack = lumine.packages.getActivePackages()[0];
-      spyOn(pack, "reloadStylesheets");
+      testContext.mock.method(pack, "reloadStylesheets", () => {});
 
       const entity = uiWatcher.watchers[uiWatcher.watchers.length - 1].entities[1];
       emitChange(entity);
       emitChange(entity);
       emitChange(entity);
 
-      await conditionPromise(() => pack.reloadStylesheets.calls.count() > 0);
+      await conditionPromise(() => pack.reloadStylesheets.mock.callCount() > 0);
       await wait(50);
-      expect(pack.reloadStylesheets.calls.count()).toBe(1);
+      assert.equal(pack.reloadStylesheets.mock.callCount(), 1);
     });
   });
 
@@ -197,13 +201,12 @@ describe("UIWatcher", () => {
     });
 
     it("does not create a PackageWatcher", () => {
-      expect(uiWatcher.watchedPackages["package-with-index"]).toBeUndefined();
+      assert.equal(uiWatcher.watchedPackages["package-with-index"], undefined);
     });
   });
 
   describe("when a theme variables file changes", () => {
     beforeEach(async () => {
-      jasmine.useRealClock();
       setActiveThemes(["theme-with-ui-variables", "theme-with-multiple-imported-files"]);
 
       await lumine.themes.activateThemes();
@@ -215,40 +218,39 @@ describe("UIWatcher", () => {
     // A theme's variables.css defines custom properties, which cascade at
     // runtime: re-attaching the theme that owns them restyles every consumer,
     // so nothing else has to be reloaded and nothing has to be recompiled.
-    it("reloads only the theme that owns the file", async () => {
+    it("reloads only the theme that owns the file", async (testContext) => {
       const themes = lumine.themes.getActiveThemes();
       const changedTheme = themes.find((t) => t.name === "theme-with-multiple-imported-files");
       const otherTheme = themes.find((t) => t.name === "theme-with-ui-variables");
-      spyOn(changedTheme, "reloadStylesheets");
-      spyOn(otherTheme, "reloadStylesheets");
-      spyOn(lumine.themes, "reloadBaseStylesheets");
+      testContext.mock.method(changedTheme, "reloadStylesheets", () => {});
+      testContext.mock.method(otherTheme, "reloadStylesheets", () => {});
+      testContext.mock.method(lumine.themes, "reloadBaseStylesheets", () => {});
 
       const varEntity = uiWatcher.watchedThemes
         .get("theme-with-multiple-imported-files")
         .entities.find((entity) => path.basename(entity.getPath()) === "variables.css");
       emitChange(varEntity);
 
-      await conditionPromise(() => changedTheme.reloadStylesheets.calls.count() > 0);
+      await conditionPromise(() => changedTheme.reloadStylesheets.mock.callCount() > 0);
       await wait(50);
-      expect(changedTheme.reloadStylesheets.calls.count()).toBe(1);
-      expect(otherTheme.reloadStylesheets).not.toHaveBeenCalled();
-      expect(lumine.themes.reloadBaseStylesheets).not.toHaveBeenCalled();
+      assert.equal(changedTheme.reloadStylesheets.mock.callCount(), 1);
+      assert.equal(otherTheme.reloadStylesheets.mock.callCount(), 0);
+      assert.equal(lumine.themes.reloadBaseStylesheets.mock.callCount(), 0);
     });
   });
 
   describe("when a non-theme package has a variables stylesheet", () => {
     beforeEach(async () => {
-      jasmine.useRealClock();
       await lumine.packages.activatePackage(
-        path.join(__dirname, "fixtures", "package-with-variables"),
+        path.join(__dirname, "../fixtures", "package-with-variables"),
       );
       uiWatcher = new UIWatcher();
     });
 
-    it("reloads that package like any other stylesheet", async () => {
+    it("reloads that package like any other stylesheet", async (testContext) => {
       const pack = lumine.packages.getActivePackage("package-with-variables");
-      spyOn(pack, "reloadStylesheets");
-      spyOn(lumine.themes, "reloadBaseStylesheets");
+      testContext.mock.method(pack, "reloadStylesheets", () => {});
+      testContext.mock.method(lumine.themes, "reloadBaseStylesheets", () => {});
 
       const watcher = uiWatcher.watchedPackages.get("package-with-variables");
       const varEntity = watcher.entities.find(
@@ -256,37 +258,37 @@ describe("UIWatcher", () => {
       );
       emitChange(varEntity);
 
-      await conditionPromise(() => pack.reloadStylesheets.calls.count() > 0);
-      expect(lumine.themes.reloadBaseStylesheets).not.toHaveBeenCalled();
+      await conditionPromise(() => pack.reloadStylesheets.mock.callCount() > 0);
+      assert.equal(lumine.themes.reloadBaseStylesheets.mock.callCount(), 0);
     });
   });
 
   describe("watcher lifecycle", () => {
     it("starts watching a package if it is activated after initial startup", async () => {
       uiWatcher = new UIWatcher();
-      expect(uiWatcher.watchedPackages.size).toBe(0);
+      assert.ok(uiWatcher.watchedPackages.size === 0);
 
       await lumine.packages.activatePackage(
-        path.join(__dirname, "fixtures", "package-with-styles-folder"),
+        path.join(__dirname, "../fixtures", "package-with-styles-folder"),
       );
-      expect(uiWatcher.watchedPackages.get("package-with-styles-folder")).not.toBeUndefined();
+      assert.notEqual(uiWatcher.watchedPackages.get("package-with-styles-folder"), undefined);
     });
 
-    it("unwatches a package after it is deactivated", async () => {
+    it("unwatches a package after it is deactivated", async (testContext) => {
       await lumine.packages.activatePackage(
-        path.join(__dirname, "fixtures", "package-with-styles-folder"),
+        path.join(__dirname, "../fixtures", "package-with-styles-folder"),
       );
       uiWatcher = new UIWatcher();
       const watcher = uiWatcher.watchedPackages.get("package-with-styles-folder");
-      expect(watcher).not.toBeUndefined();
+      assert.notEqual(watcher, undefined);
 
-      const watcherDestructionSpy = jasmine.createSpy("watcher-on-did-destroy");
+      const watcherDestructionSpy = testContext.mock.fn();
       watcher.onDidDestroy(watcherDestructionSpy);
 
       await lumine.packages.deactivatePackage("package-with-styles-folder");
-      expect(uiWatcher.watchedPackages.get("package-with-styles-folder")).toBeUndefined();
-      expect(uiWatcher.watchedPackages.size).toBe(0);
-      expect(watcherDestructionSpy).toHaveBeenCalled();
+      assert.equal(uiWatcher.watchedPackages.get("package-with-styles-folder"), undefined);
+      assert.ok(uiWatcher.watchedPackages.size === 0);
+      assert.ok(watcherDestructionSpy.mock.callCount() > 0);
     });
 
     it("does not watch activated packages after the UI watcher has been destroyed", async () => {
@@ -294,16 +296,15 @@ describe("UIWatcher", () => {
       uiWatcher.destroy();
 
       await lumine.packages.activatePackage(
-        path.join(__dirname, "fixtures", "package-with-styles-folder"),
+        path.join(__dirname, "../fixtures", "package-with-styles-folder"),
       );
-      expect(uiWatcher.watchedPackages.size).toBe(0);
+      assert.ok(uiWatcher.watchedPackages.size === 0);
     });
   });
 
   describe("minimal theme packages", () => {
     let cssTheme = null;
     beforeEach(async () => {
-      jasmine.useRealClock();
       setActiveThemes(["theme-with-index-css", "theme-with-ui-variables"]);
       await lumine.themes.activateThemes();
       uiWatcher = new UIWatcher();
@@ -318,26 +319,26 @@ describe("UIWatcher", () => {
       await wait(50);
     });
 
-    it("watches a theme whose only stylesheet sits at its root", async () => {
-      spyOn(cssTheme, "reloadStylesheets");
-      spyOn(lumine.themes, "reloadBaseStylesheets");
+    it("watches a theme whose only stylesheet sits at its root", async (testContext) => {
+      testContext.mock.method(cssTheme, "reloadStylesheets", () => {});
+      testContext.mock.method(lumine.themes, "reloadBaseStylesheets", () => {});
 
       const cssWatcher = uiWatcher.watchedThemes.get("theme-with-index-css");
 
-      expect(cssWatcher.entities.map((entity) => path.basename(entity.getPath()))).toEqual([
-        "index.css",
-      ]);
+      assert.deepEqual(
+        cssWatcher.entities.map((entity) => path.basename(entity.getPath())),
+        ["index.css"],
+      );
 
       emitChange(cssWatcher.entities[0]);
-      await conditionPromise(() => cssTheme.reloadStylesheets.calls.count() > 0);
-      expect(lumine.themes.reloadBaseStylesheets).not.toHaveBeenCalled();
+      await conditionPromise(() => cssTheme.reloadStylesheets.mock.callCount() > 0);
+      assert.equal(lumine.themes.reloadBaseStylesheets.mock.callCount(), 0);
     });
   });
 
   describe("theme packages", () => {
     let pack = null;
     beforeEach(async () => {
-      jasmine.useRealClock();
       setActiveThemes(["theme-with-syntax-variables", "theme-with-multiple-imported-files"]);
 
       await lumine.themes.activateThemes();
@@ -347,46 +348,42 @@ describe("UIWatcher", () => {
 
     afterEach(() => lumine.themes.deactivateThemes());
 
-    it("reloads the theme when anything within the theme changes", async () => {
+    it("reloads the theme when anything within the theme changes", async (testContext) => {
       const themes = lumine.themes.getActiveThemes();
       const changedTheme = themes.find((t) => t.name === "theme-with-multiple-imported-files");
       const otherTheme = themes.find((t) => t.name === "theme-with-syntax-variables");
-      spyOn(changedTheme, "reloadStylesheets");
-      spyOn(otherTheme, "reloadStylesheets");
-      spyOn(lumine.themes, "reloadBaseStylesheets");
+      testContext.mock.method(changedTheme, "reloadStylesheets", () => {});
+      testContext.mock.method(otherTheme, "reloadStylesheets", () => {});
+      testContext.mock.method(lumine.themes, "reloadBaseStylesheets", () => {});
 
       const watcher = uiWatcher.watchedThemes.get("theme-with-multiple-imported-files");
 
       // The styles directory, index.css, and the four stylesheets under it.
-      expect(watcher.entities.length).toBe(6);
+      assert.equal(watcher.entities.length, 6);
 
       emitChange(watcher.entities[2]);
-      await conditionPromise(() => changedTheme.reloadStylesheets.calls.count() > 0);
-      expect(otherTheme.reloadStylesheets).not.toHaveBeenCalled();
-      expect(lumine.themes.reloadBaseStylesheets).not.toHaveBeenCalled();
+      await conditionPromise(() => changedTheme.reloadStylesheets.mock.callCount() > 0);
+      assert.equal(otherTheme.reloadStylesheets.mock.callCount(), 0);
+      assert.equal(lumine.themes.reloadBaseStylesheets.mock.callCount(), 0);
     });
 
     it("unwatches when a theme is deactivated", async () => {
-      jasmine.useRealClock();
-
       setActiveThemes([]);
       await conditionPromise(() => !uiWatcher.watchedThemes["theme-with-multiple-imported-files"]);
     });
 
-    it("watches a new theme when it is deactivated", async () => {
-      jasmine.useRealClock();
-
+    it("watches a new theme when it is deactivated", async (testContext) => {
       setActiveThemes(["theme-with-syntax-variables", "theme-with-package-file"]);
       await conditionPromise(() => uiWatcher.watchedThemes.get("theme-with-package-file"));
 
       pack = lumine.themes.getActiveThemes()[0];
-      spyOn(pack, "reloadStylesheets");
+      testContext.mock.method(pack, "reloadStylesheets", () => {});
 
-      expect(pack.name).toBe("theme-with-package-file");
+      assert.equal(pack.name, "theme-with-package-file");
 
       const watcher = uiWatcher.watchedThemes.get("theme-with-package-file");
       emitChange(watcher.entities[2]);
-      await conditionPromise(() => pack.reloadStylesheets.calls.count() > 0);
+      await conditionPromise(() => pack.reloadStylesheets.mock.callCount() > 0);
     });
   });
 });
