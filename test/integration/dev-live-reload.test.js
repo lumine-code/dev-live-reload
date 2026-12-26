@@ -116,10 +116,11 @@ describe("Dev Live Reload", () => {
       );
 
       await lumine.packages.deactivatePackage("dev-live-reload");
-      assert.ok(
+      assert.equal(
         lumine.commands
           .findCommands({ target: lumine.views.getView(lumine.workspace) })
-          .filter((command) => command.name.startsWith("dev-live-reload")).length === 0,
+          .filter((command) => command.name.startsWith("dev-live-reload")).length,
+        0,
       );
     });
   });

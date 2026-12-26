@@ -79,8 +79,8 @@ describe("dev-live-reload retired package watcher", () => {
     const pack = await lumine.packages.activatePackage(directory);
     assert.equal(pack.getStylesheetPaths().length, 1);
     assert.equal(ui.destroyed, true);
-    assert.ok(ui.watchers.length === 0);
-    assert.ok(ui.watchedPackages.size === 0);
+    assert.equal(ui.watchers.length, 0);
+    assert.equal(ui.watchedPackages.size, 0);
   });
 
   it("keeps a current native package watcher and releases its handles on retirement", async () => {
@@ -92,7 +92,7 @@ describe("dev-live-reload retired package watcher", () => {
     assert.equal(watcher.destroyed, false);
     ui.destroy();
     assert.equal(watcher.destroyed, true);
-    assert.ok(ui.watchers.length === 0);
-    assert.ok(ui.watchedPackages.size === 0);
+    assert.equal(ui.watchers.length, 0);
+    assert.equal(ui.watchedPackages.size, 0);
   });
 });

@@ -266,7 +266,7 @@ describe("UIWatcher", () => {
   describe("watcher lifecycle", () => {
     it("starts watching a package if it is activated after initial startup", async () => {
       uiWatcher = new UIWatcher();
-      assert.ok(uiWatcher.watchedPackages.size === 0);
+      assert.equal(uiWatcher.watchedPackages.size, 0);
 
       await lumine.packages.activatePackage(
         path.join(__dirname, "../fixtures", "package-with-styles-folder"),
@@ -287,7 +287,7 @@ describe("UIWatcher", () => {
 
       await lumine.packages.deactivatePackage("package-with-styles-folder");
       assert.equal(uiWatcher.watchedPackages.get("package-with-styles-folder"), undefined);
-      assert.ok(uiWatcher.watchedPackages.size === 0);
+      assert.equal(uiWatcher.watchedPackages.size, 0);
       assert.ok(watcherDestructionSpy.mock.callCount() > 0);
     });
 
@@ -298,7 +298,7 @@ describe("UIWatcher", () => {
       await lumine.packages.activatePackage(
         path.join(__dirname, "../fixtures", "package-with-styles-folder"),
       );
-      assert.ok(uiWatcher.watchedPackages.size === 0);
+      assert.equal(uiWatcher.watchedPackages.size, 0);
     });
   });
 
