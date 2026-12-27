@@ -22,6 +22,8 @@ Commands available in `lumine-workspace`:
 
 ## Usage
 
+In development mode, the package starts watching stylesheets automatically when the restored window becomes idle. It sets up package watchers in short batches. Run `dev-live-reload:reload-all` at any time to finish setup and reload the styles immediately.
+
 New `.css` files added within an active package or theme's styles directories are picked up without reloading the window.
 
 An edit to a stylesheet reloads only the package that owns it, a theme's `variables.css` included: custom properties cascade at runtime, so re-attaching the theme that defines them restyles everything that reads them.

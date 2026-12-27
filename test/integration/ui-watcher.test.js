@@ -53,6 +53,69 @@ describe("UIWatcher", () => {
 
   afterEach(() => uiWatcher && uiWatcher.destroy());
 
+  describe("background setup", () => {
+    let resume, deactivate, packs;
+
+    beforeEach((t) => {
+      let now = 0;
+      t.mock.method(window.performance, "now", () => now);
+      t.mock.method(window, "requestIdleCallback", (callback) => {
+        resume = callback;
+        return 42;
+      });
+      t.mock.method(window, "cancelIdleCallback", () => {});
+      t.mock.method(lumine.themes, "getActiveThemes", () => []);
+      t.mock.method(lumine.themes, "getBaseStylesheetFilePaths", () => []);
+      t.mock.method(lumine.themes, "reloadBaseStylesheets", () => {});
+      t.mock.method(lumine.themes, "loadUserStylesheet", () => {});
+      t.mock.method(lumine.packages, "onDidDeactivatePackage", (callback) => {
+        deactivate = callback;
+        return new Disposable();
+      });
+      const directory = path.join(__dirname, "../fixtures/package-with-styles-folder/styles");
+      packs = ["first", "second"].map((name) => ({
+        name,
+        getType: () => "lumine",
+        getStylesheetsPath: () => directory,
+        getLoadedStylesheetPaths: () => {
+          now += 10;
+          return [path.join(directory, "3.css")];
+        },
+        getStylesheetPaths: t.mock.fn(() => []),
+        reloadStylesheets: t.mock.fn(),
+      }));
+      t.mock.method(lumine.packages, "getActivePackages", () => packs);
+      uiWatcher = new UIWatcher({ background: true });
+      assert.deepEqual([...uiWatcher.watchedPackages.keys()], ["first"]);
+    });
+
+    it("resumes automatically and scans nested files alongside loaded stylesheet paths", () => {
+      resume();
+      const watcher = uiWatcher.watchedPackages.get("second");
+      assert.equal(packs[1].getStylesheetPaths.mock.callCount(), 0);
+      assert.equal(watcher.entities.length, 4);
+    });
+
+    it("avoids attaching watchers to a package deactivated between batches", () => {
+      deactivate(packs[1]);
+      resume();
+      assert.ok(!uiWatcher.watchedPackages.has("second"));
+    });
+
+    it("drains outstanding packages on manual reload", () => {
+      uiWatcher.reloadAll();
+      assert.equal(window.cancelIdleCallback.mock.callCount(), 1);
+      for (const pack of packs) assert.equal(pack.reloadStylesheets.mock.callCount(), 1);
+    });
+
+    it("cancels the next batch on destruction", () => {
+      uiWatcher.destroy();
+      assert.equal(window.cancelIdleCallback.mock.callCount(), 1);
+      resume();
+      assert.equal(uiWatcher.watchers.length, 0);
+    });
+  });
+
   describe("when a base stylesheet file changes", () => {
     beforeEach(() => {
       uiWatcher = new UIWatcher();
